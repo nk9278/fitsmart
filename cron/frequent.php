@@ -33,3 +33,6 @@ run_job('reminders', 10, static function () {
 
 // Send queued push notifications
 run_job('push', 10, static fn() => 'sent ' . PushService::flush());
+
+// Trainer videos: upload to YouTube anything that is waiting or failed (max 3 tries each)
+run_job('video_uploads', 14, static fn() => 'uploaded ' . VideoService::retryPending());

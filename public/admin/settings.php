@@ -22,6 +22,9 @@ $fields = [
         'member_ai_photos_per_day' => 'App users: food photo checks per day', 'member_ai_text_per_day' => 'App users: AI text checks per day',
         'member_ai_daily_budget_inr' => 'App users: total AI budget per day, all users (₹)',
     ],
+    'Sessions'  => [
+        'join_credit_inr' => 'Free credit when someone joins a club with the club code (₹)', 'join_credit_days' => 'Welcome credit can be used within (days)',
+    ],
     'Nutrition' => [
         'calorie_floor_female' => 'Calorie floor - women', 'calorie_floor_male' => 'Calorie floor - men',
         'target_tolerance_pct' => 'Over-target tolerance %', 'shake_undo_days' => 'Shake undo allowed for (days)',

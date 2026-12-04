@@ -1024,8 +1024,11 @@ final class TrainerController
         );
         Response::ok(array_map(static fn($r) => [
             'id' => (int) $r['id'], 'title' => $r['title'], 'description' => $r['description'], 'category' => $r['category'],
-            'youtube_id' => $r['youtube_id'], 'thumbnail' => 'https://i.ytimg.com/vi/' . $r['youtube_id'] . '/hqdefault.jpg',
+            'youtube_id' => $r['youtube_id'], 'thumbnail' => $r['youtube_id'] ? 'https://i.ytimg.com/vi/' . $r['youtube_id'] . '/hqdefault.jpg' : null,
             'assign_all' => (bool) $r['assign_all'], 'status' => $r['status'], 'views' => (int) $r['views'], 'created_at' => $r['created_at'],
+            'source' => $r['source'] ?? 'link', 'upload_status' => $r['upload_status'] ?? null, 'duration_sec' => $r['duration_sec'] !== null ? (int) $r['duration_sec'] : null,
+            'published' => (bool) ($r['published'] ?? 0), 'admin_hidden' => (bool) ($r['admin_hidden'] ?? 0),
+            'removal_requested' => !empty($r['removal_requested_at']),
         ], $rows));
     }
 
@@ -1079,6 +1082,10 @@ final class TrainerController
             'description' => 'nullable|string|max:2000', 'status' => 'nullable|string|in:live,hidden',
         ]);
         $d = array_filter($d, static fn($x) => $x !== null);
+        if (($d['status'] ?? null) === 'live' && ($v['source'] ?? 'link') === 'upload'
+            && ($v['upload_status'] !== 'ready' || (int) $v['admin_hidden'] === 1 || $v['removal_requested_at'] !== null)) {
+            throw new ApiException('FORBIDDEN', 'This video cannot be shown right now.', 403);
+        }
         if ($d) {
             DB::update('videos', $d, 'id = :id', ['id' => $v['id']]);
         }
@@ -1089,7 +1096,16 @@ final class TrainerController
     {
         Auth::requireTrainerWritable();
         $v = Policy::trainerRow('videos', $p['id'], 'Video');
-        DB::update('videos', ['deleted_at' => now()], 'id = :id', ['id' => $v['id']]);
+        if (($v['source'] ?? 'link') === 'upload' && $v['youtube_id']) {
+            // Recorded videos live on FitSmart's YouTube channel: hide from trainees now, admin decides on YouTube.
+            DB::update('videos', ['status' => 'hidden', 'removal_requested_at' => now(), 'removal_reason' => mb_substr((string) Request::input('reason', ''), 0, 255) ?: null], 'id = :id', ['id' => $v['id']]);
+            Response::ok(null, 'Removed from your trainees.');
+            return;
+        }
+        if (($v['source'] ?? 'link') === 'upload' && $v['file_path']) {
+            @unlink(STORAGE_PATH . '/' . $v['file_path']);
+        }
+        DB::update('videos', ['deleted_at' => now(), 'file_path' => null], 'id = :id', ['id' => $v['id']]);
         Response::ok(null, 'Video removed.');
     }
 

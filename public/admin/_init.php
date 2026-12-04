@@ -187,6 +187,7 @@ function layout_start(string $title, string $actions = ''): void
             . nav_link('reports.php', 'Reports', 'graph-up')
             . nav_link('ai-usage.php', 'AI usage', 'cpu')
             . nav_link('videos.php', 'Videos', 'play-btn')
+            . ($super ? nav_link('youtube.php', 'YouTube', 'youtube') : '')
             . '<div class="sec">Admin</div>'
             . nav_link('privacy-requests.php', 'Privacy requests', 'shield-lock')
             . ($super ? nav_link('settings.php', 'Settings', 'gear') : '')

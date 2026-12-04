@@ -140,10 +140,15 @@ final class WalletService
         });
     }
 
-    /** Tick today's shake. Returns the shake log row. */
-    public static function tickShake(array $trainee, string $date, int $actorTrainerId): array
+    /**
+     * Tick today's shake / session. Returns the shake log row.
+     * $extra (selfie check-in by the trainee): source, selfie_path, selfie_thumb, lat, lng, distance_m.
+     * The trainer's session items (stock) are used up in the same transaction.
+     */
+    public static function tickShake(array $trainee, string $date, int $actorTrainerId, array $extra = []): array
     {
-        return DB::tx(static function () use ($trainee, $date, $actorTrainerId) {
+        return DB::tx(static function () use ($trainee, $date, $actorTrainerId, $extra) {
+            $selfie = ($extra['source'] ?? 'trainer') === 'selfie';
             $pkg = DB::one(
                 "SELECT * FROM trainee_packages WHERE trainee_id = ? AND status IN ('active','completed') AND deleted_at IS NULL
                  AND start_date <= ? ORDER BY (status = 'active') DESC, id DESC LIMIT 1 FOR UPDATE",
@@ -173,17 +178,20 @@ final class WalletService
                 'package_id' => $pkg['id'],
                 'log_date'   => $date,
                 'amount'     => $price,
-                'ticked_by'  => $actorTrainerId,
+                'ticked_by'  => $selfie ? null : $actorTrainerId,
                 'active_key' => 1,
-            ]);
-            $bal = self::post($pkg, 'shake', -$price, 'shake_log', $sid, null, 'trainer', $actorTrainerId);
+            ] + array_intersect_key($extra, array_flip(['source', 'selfie_path', 'selfie_thumb', 'lat', 'lng', 'distance_m'])));
+            $bal = $selfie
+                ? self::post($pkg, 'shake', -$price, 'shake_log', $sid, 'Selfie check-in', 'system', null)
+                : self::post($pkg, 'shake', -$price, 'shake_log', $sid, null, 'trainer', $actorTrainerId);
+            $items = InventoryService::consumeForSession((int) $pkg['trainer_id'], $sid);
             $newStatus = ($bal < $price && (int) $pkg['allow_credit'] === 0) || $bal < 0 ? 'completed' : 'active';
             if ($newStatus !== $pkg['status']) {
                 DB::update('trainee_packages', ['status' => $newStatus], 'id = :id', ['id' => $pkg['id']]);
             }
             DB::run(
-                "INSERT IGNORE INTO attendance (trainer_id, trainee_id, visit_date, check_in_time, source) VALUES (?,?,?,?, 'shake')",
-                [$pkg['trainer_id'], $trainee['id'], $date, date('H:i:s')]
+                'INSERT IGNORE INTO attendance (trainer_id, trainee_id, visit_date, check_in_time, source) VALUES (?,?,?,?,?)',
+                [$pkg['trainer_id'], $trainee['id'], $date, date('H:i:s'), $selfie ? 'selfie' : 'shake']
             );
             SummaryService::recompute((int) $trainee['id'], $date);
 
@@ -192,6 +200,7 @@ final class WalletService
             }
             $row = DB::one('SELECT * FROM shake_logs WHERE id = ?', [$sid]);
             $row['balance_after'] = $bal;
+            $row['items'] = $items;
             return $row;
         });
     }
@@ -213,10 +222,11 @@ final class WalletService
             DB::update('shake_logs', ['active_key' => null, 'undone_at' => now(), 'undo_reason' => $reason], 'id = :id', ['id' => $shake['id']]);
             $pkg = self::lock((int) $shake['package_id']);
             $bal = self::post($pkg, 'undo', (float) $shake['amount'], 'shake_log', (int) $shake['id'], $reason, 'trainer', $actorTrainerId);
+            InventoryService::restoreForSession($shake);
             if ($pkg['status'] === 'completed' && $bal >= (float) $pkg['shake_price'] && $pkg['end_date'] >= today()) {
                 DB::update('trainee_packages', ['status' => 'active'], 'id = :id', ['id' => $pkg['id']]);
             }
-            DB::run("DELETE FROM attendance WHERE trainee_id = ? AND visit_date = ? AND source = 'shake'", [$shake['trainee_id'], $shake['log_date']]);
+            DB::run("DELETE FROM attendance WHERE trainee_id = ? AND visit_date = ? AND source IN ('shake','selfie')", [$shake['trainee_id'], $shake['log_date']]);
             SummaryService::recompute((int) $shake['trainee_id'], $shake['log_date']);
             activity('trainer', $actorTrainerId, 'shake_undo', 'shake_logs', (int) $shake['id'], ['reason' => $reason]);
             return ['shake_id' => (int) $shake['id'], 'balance_after' => $bal];

@@ -43,6 +43,7 @@ They are safe to run again by mistake.
 | `005_member_days_and_club_requests.sql` | Daily goals with reward points, and "join a club" requests from the app (Admin → Club requests) |
 | `006_member_food_logs.sql` | Food and drink log with AI calorie estimate for app members |
 | `007_member_ai_photo_limits.sql` | Food photo check for app members; daily limits, daily AI budget and repeat-answer cache (protects the AI key) |
+| `008_sessions_inventory_videos.sql` | Selfie check-in sessions, trainer stock, ₹500 welcome credit, trainer videos to FitSmart's YouTube (Admin → YouTube) |
 
 Fresh installs only need `schema.sql` + `seed.sql` (they already include every migration).
 

@@ -10,6 +10,7 @@ $M = ['role' => 'member'];
 
 // Public
 $r->get('/common/app-config', fn() => CommonController::appConfig());
+$r->get('/common/tutorials', fn() => VideoController::tutorials());
 
 // Auth
 $r->post('/auth/send-otp', fn() => AuthController::sendOtp());
@@ -71,6 +72,22 @@ $r->post('/trainer/expenses', fn() => TrainerController::expenseCreate(), $TI);
 $r->put('/trainer/expenses/{id}', fn($p) => TrainerController::expenseUpdate($p), $T);
 $r->delete('/trainer/expenses/{id}', fn($p) => TrainerController::expenseDelete($p), $T);
 $r->get('/trainer/reports/income', fn() => TrainerController::incomeReport(), $T);
+// Sessions: selfie check-in, session setup, stock
+$r->get('/trainer/checkins', fn() => SessionController::checkins(), $T);
+$r->get('/trainer/session-setup', fn() => SessionController::setup(), $T);
+$r->put('/trainer/session-setup', fn() => SessionController::saveSetup(), $T);
+$r->get('/trainer/products', fn() => SessionController::products(), $T);
+$r->post('/trainer/products', fn() => SessionController::productCreate(), $TI);
+$r->put('/trainer/products/{id}', fn($p) => SessionController::productUpdate($p), $T);
+$r->delete('/trainer/products/{id}', fn($p) => SessionController::productDelete($p), $T);
+$r->post('/trainer/products/{id}/stock', fn($p) => SessionController::productStock($p), $TI);
+$r->get('/trainer/products/{id}/moves', fn($p) => SessionController::productMoves($p), $T);
+$r->get('/trainer/videos/agreement', fn() => VideoController::agreement(), $T);
+$r->post('/trainer/videos/agreement', fn() => VideoController::accept(), $T);
+$r->post('/trainer/videos/upload', fn() => VideoController::start(), $TI);
+$r->post('/trainer/videos/{id}/chunk', fn($p) => VideoController::chunk($p), $T);
+$r->post('/trainer/videos/{id}/finish', fn($p) => VideoController::finish($p), $T);
+$r->post('/trainer/videos/{id}/retry', fn($p) => VideoController::retry($p), $T);
 $r->get('/trainer/videos', fn() => TrainerController::videos(), $T);
 $r->post('/trainer/videos', fn() => TrainerController::videoCreate(), $TI);
 $r->put('/trainer/videos/{id}', fn($p) => TrainerController::videoUpdate($p), $T);
@@ -106,6 +123,8 @@ $r->post('/trainee/water', fn() => TraineeController::water(), $EI);
 $r->get('/trainee/progress', fn() => TraineeController::progress(), $E);
 $r->post('/trainee/metrics', fn() => TraineeController::metrics(), $EI);
 $r->get('/trainee/wallet', fn() => TraineeController::wallet(), $E);
+$r->get('/trainee/checkin', fn() => SessionController::traineeToday(), $E);
+$r->post('/trainee/checkin', fn() => SessionController::checkin(), $EI);
 $r->get('/trainee/videos', fn() => TraineeController::videos(), $E);
 $r->post('/trainee/videos/{id}/watched', fn($p) => TraineeController::videoWatched($p), $E);
 $r->get('/trainee/meal-plan', fn() => TraineeController::mealPlan(), $E);

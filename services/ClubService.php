@@ -98,6 +98,7 @@ final class ClubService
                 $colors = ['#4DA3FF', '#FF7A45', '#7C5CFF', '#22C55E', '#F5A524', '#FF5C8A', '#14B8A6'];
                 $id = DB::insert('trainees', $row + ['user_id' => $uid, 'trainer_id' => $trainer['id'], 'avatar_color' => $colors[array_rand($colors)]]);
             }
+            self::welcomeCredit($trainer, $id, $uid);
             if ($weight !== null) {
                 DB::insert('body_metrics', ['trainer_id' => $trainer['id'], 'trainee_id' => $id, 'measured_on' => today(), 'weight' => $weight, 'entered_by' => 'trainee']);
             }
@@ -111,5 +112,37 @@ final class ClubService
             }
             return $id;
         });
+    }
+
+    /**
+     * Free welcome credit (default ₹500 = 2 sessions at ₹250) when someone joins a club with the code.
+     * Only once per person, ever, so leaving and joining again does not give it again.
+     */
+    private static function welcomeCredit(array $trainer, int $traineeId, int $userId): void
+    {
+        $amount = (float) setting('join_credit_inr', '500');
+        if ($amount <= 0) {
+            return;
+        }
+        $had = DB::val(
+            "SELECT p.id FROM trainee_packages p JOIN trainees t ON t.id = p.trainee_id
+             WHERE t.user_id = ? AND p.package_name = 'Welcome credit' LIMIT 1",
+            [$userId]
+        );
+        if ($had || WalletService::activePackage($traineeId)) {
+            return;
+        }
+        $trainee = DB::one('SELECT * FROM trainees WHERE id = ?', [$traineeId]);
+        // Package amount stays 0 (nothing is due from the trainee); the credit is added as a system adjustment.
+        $pkg = WalletService::createPackage($trainer, $trainee, [
+            'package_name'    => 'Welcome credit',
+            'amount'          => 0,
+            'amount_received' => 0,
+            'shake_price'     => $trainer['default_shake_price'],
+            'duration_days'   => max(1, (int) setting('join_credit_days', '30')),
+            'allow_credit'    => false,
+        ]);
+        WalletService::adjust((int) $pkg['id'], $amount, 'Welcome credit for joining the club', 'system', 0);
+        DB::update('trainee_packages', ['status' => 'active'], 'id = :id', ['id' => $pkg['id']]);
     }
 }
