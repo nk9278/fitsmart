@@ -19,6 +19,8 @@ $fields = [
     'AI'        => [
         'ai_enabled' => 'AI photo analysis on (1) / off (0)', 'ai_model' => 'Claude model id', 'ai_price_in_per_m' => 'Input price per million tokens (USD)',
         'ai_price_out_per_m' => 'Output price per million tokens (USD)', 'usd_inr_rate' => 'USD to INR rate', 'ai_monthly_cap_inr' => 'Monthly AI cost cap per trainer (₹)',
+        'member_ai_photos_per_day' => 'App users: food photo checks per day', 'member_ai_text_per_day' => 'App users: AI text checks per day',
+        'member_ai_daily_budget_inr' => 'App users: total AI budget per day, all users (₹)',
     ],
     'Nutrition' => [
         'calorie_floor_female' => 'Calorie floor - women', 'calorie_floor_male' => 'Calorie floor - men',

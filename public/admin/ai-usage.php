@@ -18,6 +18,13 @@ $daily = DB::all("SELECT DATE(a.created_at) d, COUNT(*) n, SUM(cost_inr) c FROM 
 $top = DB::all("SELECT t.id, t.center_name, COUNT(*) n, SUM(a.cost_inr) c FROM ai_requests a JOIN trainers t ON t.id = a.trainer_id WHERE $w GROUP BY t.id ORDER BY c DESC LIMIT 10", $args);
 $trainers = DB::all('SELECT id, center_name FROM trainers WHERE deleted_at IS NULL ORDER BY center_name');
 $models = DB::all('SELECT DISTINCT model FROM ai_requests');
+// App users (members): food text and photo checks.
+$mem = DB::one("SELECT COUNT(*) n, COALESCE(SUM(cost_inr),0) cost, COALESCE(SUM(kind='photo'),0) photos, COALESCE(SUM(kind='text'),0) texts
+                FROM member_ai_requests WHERE req_date BETWEEN ? AND ?", [$from, $to]);
+$memToday = (float) DB::val('SELECT COALESCE(SUM(cost_inr),0) FROM member_ai_requests WHERE req_date = ?', [today()]);
+$memTop = DB::all("SELECT m.id, m.name, u.phone, COUNT(*) n, SUM(r.kind='photo') photos, SUM(r.cost_inr) c
+                   FROM member_ai_requests r JOIN members m ON m.id = r.member_id JOIN users u ON u.id = m.user_id
+                   WHERE r.req_date BETWEEN ? AND ? GROUP BY m.id ORDER BY c DESC LIMIT 10", [$from, $to]);
 $perPhoto = (int) $tot['n'] ? (float) $tot['cost'] / (int) $tot['n'] : 0;
 layout_start('AI usage');
 ?>
@@ -38,6 +45,25 @@ layout_start('AI usage');
 <div class="row g-3">
   <div class="col-xl-7"><div class="fm-card"><div class="fw-bold mb-2">Cost per day</div><div class="chart-box"><canvas id="c1"></canvas></div></div></div>
   <div class="col-xl-5"><div class="fm-card"><div class="fw-bold mb-2">Top 10 trainers by cost</div><div class="chart-box"><canvas id="c2"></canvas></div></div></div>
+</div>
+<div class="fm-card mt-3">
+  <div class="fw-bold mb-2">App users (food checks)</div>
+  <div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="fm-kpi"><div class="label">Photo checks</div><div class="value"><?= (int) $mem['photos'] ?></div></div></div>
+    <div class="col-md-3"><div class="fm-kpi"><div class="label">Text checks</div><div class="value"><?= (int) $mem['texts'] ?></div></div></div>
+    <div class="col-md-3"><div class="fm-kpi"><div class="label">Cost</div><div class="value"><?= e(inr($mem['cost'])) ?></div></div></div>
+    <div class="col-md-3"><div class="fm-kpi"><div class="label">Today</div><div class="value"><?= e(inr($memToday)) ?></div><div class="sub">Daily budget <?= e(inr((float) setting('member_ai_daily_budget_inr', '150'))) ?></div></div></div>
+  </div>
+  <div class="overflow-auto"><table class="fm-table">
+    <thead><tr><th>User</th><th>Phone</th><th>Checks</th><th>Photos</th><th>Cost</th></tr></thead>
+    <tbody>
+    <?php foreach ($memTop as $x): ?>
+      <tr><td><?= e($x['name'] ?: 'User #' . $x['id']) ?></td><td><?= e($x['phone']) ?></td><td><?= (int) $x['n'] ?></td><td><?= (int) $x['photos'] ?></td><td><?= e(inr($x['c'])) ?></td></tr>
+    <?php endforeach; if (!$memTop): ?>
+      <tr><td colspan="5" class="muted">No food checks in this period.</td></tr>
+    <?php endif; ?>
+    </tbody>
+  </table></div>
 </div>
 <?php layout_end('<script>
 const d=' . json_encode($daily) . ', t=' . json_encode($top) . ';

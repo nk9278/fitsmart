@@ -123,6 +123,7 @@ $r->post('/member/club/request', fn() => MemberController::clubRequest(), $M);
 $r->post('/member/day', fn() => MemberController::saveDay(), $M);
 $r->post('/member/become-trainer', fn() => MemberController::becomeTrainer(), $M);
 $r->post('/member/food/parse', fn() => FoodController::parse(), $M);
+$r->post('/member/food/photo', fn() => FoodController::photo(), $M);
 $r->post('/member/food', fn() => FoodController::save(), $M);
 $r->get('/member/food/today', fn() => FoodController::today(), $M);
 $r->delete('/member/food/{id}', fn($p) => FoodController::delete($p), $M);

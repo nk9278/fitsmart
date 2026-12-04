@@ -42,6 +42,7 @@ They are safe to run again by mistake.
 | `004_member_login_fix_and_club_code.sql` | Fixes app login ("You do not have access") and adds a club code for every coach |
 | `005_member_days_and_club_requests.sql` | Daily goals with reward points, and "join a club" requests from the app (Admin → Club requests) |
 | `006_member_food_logs.sql` | Food and drink log with AI calorie estimate for app members |
+| `007_member_ai_photo_limits.sql` | Food photo check for app members; daily limits, daily AI budget and repeat-answer cache (protects the AI key) |
 
 Fresh installs only need `schema.sql` + `seed.sql` (they already include every migration).
 

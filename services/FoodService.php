@@ -32,6 +32,24 @@ Rules:
 - kcal is a whole number; grams have at most one decimal.
 TXT;
 
+    private const PHOTO_PROMPT = <<<TXT
+Look at this photo that a person in India took of what they are about to eat or drink.
+Meal: %s
+
+Return ONLY valid JSON, no other text, in exactly this shape:
+{"is_food":true,"items":[{"name":"","portion":"","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"question":"","alternatives":[{"name":"","portion":"","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}]}],"unknown":[]}
+
+Rules:
+- If the photo shows no food or drink (a person, a screen, a room, a blurry image), return {"is_food":false,"items":[],"unknown":[]}.
+- One item per food or drink you can see. Estimate the portion from the plate, bowl, cup or glass size.
+- Use typical Indian portions: 1 cup = 150 ml, 1 glass = 250 ml, 1 katori = 150 g cooked, 1 roti = 1 medium wheat chapati.
+- Use short English names, e.g. "Tea with milk and sugar", "Plain rice", "Dal (toor)".
+- If you clearly see what it is, give it with "question":"" and "alternatives":[].
+- If it could be more than one thing (for example a brown drink in a cup could be tea or coffee, a curry could be dal or sambar), give the most likely one as the item, add 1 to 3 alternatives with their own numbers, and set "question" to a very short question such as "Tea or coffee?".
+- For a thali, list each part you can see as a separate item.
+- kcal is a whole number; grams have at most one decimal. Never invent items you cannot see.
+TXT;
+
     /**
      * Built-in table: keyword => [name, portion unit, kcal, protein, carbs, fat, alternatives?, question?]
      * Values are for one portion of that unit.
@@ -163,9 +181,14 @@ TXT;
     public static function parse(string $text, string $meal, array $member): array
     {
         $text = trim(preg_replace('/\s+/', ' ', strip_tags($text)) ?? '');
-        $useAi = Env::get('AI_DRIVER', 'mock') === 'claude' && (string) Env::get('ANTHROPIC_API_KEY') !== '';
-        if ($useAi) {
-            $res = self::viaClaude($text, $meal, $member);
+        if (self::aiOn() && !self::budgetReached() && self::usedToday((int) $member['id'], 'text') < (int) setting('member_ai_text_per_day', '25')) {
+            // Same words asked before (by anyone, last 7 days) -> reuse that answer, no new AI call.
+            $hash = sha1('t|' . $meal . '|' . mb_strtolower($text));
+            $cached = self::cached($hash, null, 7 * 86400);
+            if ($cached !== null && $cached['items']) {
+                return $cached + ['source' => 'ai'];
+            }
+            $res = self::viaClaude($text, $meal, $member, $hash);
             if ($res !== null && $res['items']) {
                 return $res + ['source' => 'ai'];
             }
@@ -173,9 +196,105 @@ TXT;
         return self::viaTable($text) + ['source' => 'table'];
     }
 
+    /** AI is on when the server .env has AI_DRIVER=claude and a key (the key never leaves the server). */
+    public static function aiOn(): bool
+    {
+        return Env::get('AI_DRIVER', 'mock') === 'claude' && (string) Env::get('ANTHROPIC_API_KEY') !== ''
+            && setting('ai_enabled', '1') === '1';
+    }
+
+    /** All members together: today's AI spend has reached the daily budget. */
+    public static function budgetReached(): bool
+    {
+        $spent = (float) DB::val('SELECT COALESCE(SUM(cost_inr),0) FROM member_ai_requests WHERE req_date = ?', [today()]);
+        return $spent >= (float) setting('member_ai_daily_budget_inr', '150');
+    }
+
+    /** Successful AI calls today for one member (cached answers are not counted: they cost nothing). */
+    public static function usedToday(int $memberId, string $kind): int
+    {
+        return (int) DB::val("SELECT COUNT(*) FROM member_ai_requests WHERE member_id = ? AND req_date = ? AND kind = ? AND status = 'success'", [$memberId, today(), $kind]);
+    }
+
+    /** A saved answer for the same input. $memberId null = any member (text only). */
+    private static function cached(string $hash, ?int $memberId, int $seconds): ?array
+    {
+        $sql = "SELECT result_json FROM member_ai_requests WHERE input_hash = ? AND status = 'success' AND result_json IS NOT NULL AND created_at >= ?";
+        $args = [$hash, date('Y-m-d H:i:s', time() - $seconds)];
+        if ($memberId !== null) {
+            $sql .= ' AND member_id = ?';
+            $args[] = $memberId;
+        }
+        $json = DB::val($sql . ' ORDER BY id DESC LIMIT 1', $args);
+        $d = $json ? json_decode((string) $json, true) : null;
+        return is_array($d) && isset($d['items']) ? $d + ['cached' => true] : null;
+    }
+
     // ---------------------------------------------------------------- Claude
 
-    private static function viaClaude(string $text, string $meal, array $member): ?array
+    private static function viaClaude(string $text, string $meal, array $member, string $hash): ?array
+    {
+        return self::ask(
+            [['type' => 'text', 'text' => sprintf(self::PROMPT, $meal, str_replace('"', "'", $text))]],
+            900, $member, 'text', $hash
+        );
+    }
+
+    /**
+     * Food photo -> items (same shape as text). The photo is shrunk in memory and never saved.
+     * @return array{ok: bool, is_food: bool, items: array, unknown: array, cached?: bool}
+     */
+    public static function fromPhoto(string $tmpPath, string $meal, array $member): array
+    {
+        $hash = sha1('p|' . sha1_file($tmpPath));
+        $cached = self::cached($hash, (int) $member['id'], 86400);
+        if ($cached !== null) {
+            return $cached + ['ok' => true];
+        }
+        $jpeg = self::shrink($tmpPath, 800);
+        $res = self::ask([
+            ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => 'image/jpeg', 'data' => base64_encode($jpeg)]],
+            ['type' => 'text', 'text' => sprintf(self::PHOTO_PROMPT, $meal)],
+        ], 900, $member, 'photo', $hash);
+        if ($res === null) {
+            return ['ok' => false, 'is_food' => false, 'items' => [], 'unknown' => []];
+        }
+        return $res + ['ok' => true];
+    }
+
+    /** Checks the upload is a real image and returns a small JPEG (max $max px, no EXIF). */
+    private static function shrink(string $path, int $max): string
+    {
+        $info = @getimagesize($path);
+        if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+            throw ApiException::validation(['photo' => 'Please use a JPG, PNG or WebP photo.']);
+        }
+        $src = match ($info[2]) {
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($path),
+            IMAGETYPE_PNG  => @imagecreatefrompng($path),
+            IMAGETYPE_WEBP => @imagecreatefromwebp($path),
+        };
+        if (!$src) {
+            throw ApiException::validation(['photo' => 'This photo could not be read.']);
+        }
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $scale = min(1, $max / max($w, $h));
+        $nw = max(1, (int) round($w * $scale));
+        $nh = max(1, (int) round($h * $scale));
+        $dst = imagecreatetruecolor($nw, $nh);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        ob_start();
+        imagejpeg($dst, null, 75);
+        $bytes = (string) ob_get_clean();
+        imagedestroy($src);
+        imagedestroy($dst);
+        return $bytes;
+    }
+
+    /** One call to Claude; logs tokens, cost and the cleaned result (for repeat answers). */
+    private static function ask(array $content, int $maxTokens, array $member, string $kind, string $hash): ?array
     {
         $model = setting('ai_model', 'claude-haiku-5-5');
         $t0 = microtime(true);
@@ -186,15 +305,16 @@ TXT;
         try {
             $body = json_encode([
                 'model'      => $model,
-                'max_tokens' => 900,
-                'messages'   => [['role' => 'user', 'content' => sprintf(self::PROMPT, $meal, str_replace('"', "'", $text))]],
+                'max_tokens' => $maxTokens,
+                'thinking'   => ['type' => 'disabled'], // short JSON answer; thinking only adds cost
+                'messages'   => [['role' => 'user', 'content' => $content]],
             ]);
             $ch = curl_init('https://api.anthropic.com/v1/messages');
             curl_setopt_array($ch, [
                 CURLOPT_POST           => true,
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 5,
-                CURLOPT_TIMEOUT        => 20,
+                CURLOPT_TIMEOUT        => $kind === 'photo' ? 30 : 20,
                 CURLOPT_HTTPHEADER     => [
                     'content-type: application/json',
                     'x-api-key: ' . Env::get('ANTHROPIC_API_KEY'),
@@ -233,9 +353,11 @@ TXT;
         try {
             [$cost] = CostService::cost($in, $out);
             DB::insert('member_ai_requests', [
-                'member_id' => $member['id'], 'model' => $model, 'input_tokens' => $in, 'output_tokens' => $out,
+                'member_id' => $member['id'], 'kind' => $kind, 'input_hash' => $hash,
+                'model' => $model, 'input_tokens' => $in, 'output_tokens' => $out,
                 'cost_inr' => $cost, 'latency_ms' => (int) ((microtime(true) - $t0) * 1000),
                 'status' => $status, 'error' => $error, 'req_date' => today(),
+                'result_json' => $parsed !== null ? json_encode($parsed, JSON_UNESCAPED_UNICODE) : null,
             ]);
         } catch (Throwable $e) {
             error_log('FitSmart member_ai_requests: ' . $e->getMessage());
@@ -275,7 +397,8 @@ TXT;
         foreach (array_slice(is_array($d['unknown'] ?? null) ? $d['unknown'] : [], 0, 5) as $u) {
             $unknown[] = mb_substr(strip_tags((string) $u), 0, 40);
         }
-        return ['items' => $items, 'unknown' => $unknown];
+        $isFood = !array_key_exists('is_food', $d) || (bool) $d['is_food'];
+        return ['is_food' => $isFood && $items !== [], 'items' => $isFood ? $items : [], 'unknown' => $unknown];
     }
 
     /** One food row with safe numbers. Used for AI output and for what the app sends back. */

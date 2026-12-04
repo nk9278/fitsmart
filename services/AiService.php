@@ -80,6 +80,7 @@ TXT;
         $body = json_encode([
             'model'      => $model,
             'max_tokens' => 600,
+            'thinking'   => ['type' => 'disabled'], // short JSON answer; thinking would use up the tokens
             'messages'   => [[
                 'role'    => 'user',
                 'content' => [

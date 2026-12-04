@@ -26,6 +26,65 @@ final class FoodController
         Response::ok($res);
     }
 
+    /**
+     * POST /member/food/photo (multipart: photo, meal_type)
+     * Guards so the AI key is not misused: consent, per-minute throttle, daily photo cap per member,
+     * a daily attempt cap (even failed ones), a daily budget for all members, and the same photo
+     * again within 24 hours returns the saved answer without a new AI call.
+     */
+    public static function photo(): void
+    {
+        $m = Auth::$member;
+        $mid = (int) $m['id'];
+        if (!FoodService::aiOn()) {
+            throw new ApiException('AI_DISABLED', 'Photo check is not available right now. Please type what you had.', 503);
+        }
+        if (!DB::val("SELECT id FROM consents WHERE user_id = ? AND purpose = 'ai_photos' AND withdrawn_at IS NULL", [Auth::$user['id']])) {
+            throw new ApiException('CONSENT_REQUIRED', 'Allow food photos to be checked by our AI provider (Anthropic). Photos are not saved.', 403, [], ['purpose' => 'ai_photos']);
+        }
+        $limit = (int) setting('member_ai_photos_per_day', '5');
+        $used = FoodService::usedToday($mid, 'photo');
+        if ($used >= $limit) {
+            throw new ApiException('PHOTO_CAP', "You have used all $limit photo checks for today. You can still type what you had.", 429, [], ['used' => $used, 'limit' => $limit]);
+        }
+        if (FoodService::budgetReached()) {
+            throw new ApiException('AI_BUSY', 'Photo check is busy right now. Please type what you had.', 429);
+        }
+        RateLimiter::enforce('food:photo:min:' . $mid, 3, 60, 'Please wait a minute before the next photo.');
+        RateLimiter::enforce('food:photo:day:' . $mid, $limit * 2, 86400, 'Too many photos today. You can still type what you had.');
+
+        $f = Request::file('photo');
+        if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw ApiException::validation(['photo' => 'Please take or choose a photo.']);
+        }
+        if ((int) $f['size'] > 5 * 1024 * 1024) {
+            throw ApiException::validation(['photo' => 'Photo is too large (max 5 MB).']);
+        }
+        $meal = (string) Request::input('meal_type', 'snack');
+        if (!in_array($meal, FoodService::MEALS, true)) {
+            $meal = 'snack';
+        }
+
+        $res = FoodService::fromPhoto($f['tmp_name'], $meal, $m);
+        @unlink($f['tmp_name']); // never kept
+        $cached = !empty($res['cached']);
+        $left = max(0, $limit - FoodService::usedToday($mid, 'photo'));
+        if (!$res['ok']) {
+            throw new ApiException('AI_FAILED', "Couldn't read this photo. Please try again or type what you had. This did not use a photo check.", 422, [], ['photos_left' => $left]);
+        }
+        if (!$res['is_food'] || !$res['items']) {
+            throw new ApiException('NOT_FOOD', "This doesn't look like food or a drink. Please retake the photo or type what you had.", 422, [], ['photos_left' => $left]);
+        }
+        Response::ok([
+            'items'       => $res['items'],
+            'unknown'     => $res['unknown'] ?? [],
+            'source'      => 'ai',
+            'cached'      => $cached,
+            'photos_left' => $left,
+            'photos_limit'=> $limit,
+        ], $cached ? 'Same photo as before, here is the same estimate.' : 'Here is the estimate. Check it and tap Add.');
+    }
+
     /** POST /member/food {meal_type, text, items:[{name, portion, kcal, protein_g, carbs_g, fat_g}], source} */
     public static function save(): void
     {
@@ -110,7 +169,8 @@ final class FoodController
             'logs'   => $logs,
             'total'  => ['kcal' => (int) $total['kcal'], 'protein_g' => round($total['protein_g'], 1), 'carbs_g' => round($total['carbs_g'], 1), 'fat_g' => round($total['fat_g'], 1)],
             'target' => $target > 0 ? $target : null,
-            'ai'     => Env::get('AI_DRIVER', 'mock') === 'claude' && (string) Env::get('ANTHROPIC_API_KEY') !== '',
+            'ai'     => FoodService::aiOn(),
+            'photos_left' => FoodService::aiOn() ? max(0, (int) setting('member_ai_photos_per_day', '5') - FoodService::usedToday((int) $m['id'], 'photo')) : 0,
         ];
     }
 }

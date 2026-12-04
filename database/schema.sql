@@ -852,6 +852,8 @@ CREATE TABLE IF NOT EXISTS member_food_logs (
 CREATE TABLE IF NOT EXISTS member_ai_requests (
   id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   member_id      BIGINT UNSIGNED NOT NULL,
+  kind           ENUM('text','photo') NOT NULL DEFAULT 'text',
+  input_hash     CHAR(40)     NULL,
   model          VARCHAR(60)  NOT NULL,
   input_tokens   INT UNSIGNED NOT NULL DEFAULT 0,
   output_tokens  INT UNSIGNED NOT NULL DEFAULT 0,
@@ -859,11 +861,17 @@ CREATE TABLE IF NOT EXISTS member_ai_requests (
   latency_ms     INT UNSIGNED NOT NULL DEFAULT 0,
   status         ENUM('success','failed','timeout') NOT NULL,
   error          VARCHAR(255) NULL,
+  result_json    JSON         NULL,
   req_date       DATE         NOT NULL,
   created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_mai_member_date (member_id, req_date),
+  KEY idx_mai_hash (input_hash),
+  KEY idx_mai_date_kind (req_date, kind),
   CONSTRAINT fk_mai_member FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO settings (setting_key, setting_value, setting_group) VALUES
+  ('member_ai_photos_per_day', '5', 'ai'), ('member_ai_text_per_day', '25', 'ai'), ('member_ai_daily_budget_inr', '150', 'ai');
 
 INSERT IGNORE INTO schema_migrations (version) VALUES ('001_init');
 INSERT IGNORE INTO schema_migrations (version) VALUES ('003_members');
