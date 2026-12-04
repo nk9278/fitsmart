@@ -1,0 +1,17 @@
+# Secrets: keep the real .env only on the server
+.env
+.env.*
+!.env.example
+
+# Uploaded files, logs, caches and backups live only on the server
+storage/**
+!storage/.htaccess
+!storage/*/
+!storage/*/.gitkeep
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

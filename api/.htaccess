@@ -1,0 +1,13 @@
+# This folder holds private API code and is never served.
+# On hosting where the whole project sits in public_html, the app's /api/v1/... calls land here,
+# so only those are passed on to the public API entry (public/api/index.php). Everything else is blocked.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteRule ^v1/(.*)$ /public/api/index.php?__path=/$1 [QSA,L]
+  RewriteRule ^ - [F]
+</IfModule>
+<IfModule !mod_rewrite.c>
+  Require all denied
+</IfModule>

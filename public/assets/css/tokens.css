@@ -1,0 +1,92 @@
+/* FitSmart design tokens - shared by the owner panel, billing portal and website.
+   White theme only, one classic green taken from the logo.
+   Same values as the Flutter app (lib/core/theme.dart). */
+:root {
+  /* Brand */
+  --fm-lime: #C5F835;
+  --fm-green: #22C55E;
+  --fm-teal: #00BA88;
+  --fm-grad: linear-gradient(135deg, #2FB36E 0%, #0B8457 100%);
+  --fm-black: #0A0A0A;
+
+  /* Light theme (default) */
+  --fm-bg: #F6F7F5;
+  --fm-surface: #FFFFFF;
+  --fm-surface-2: #EEF2EF;
+  --fm-border: #E1E6E2;
+  --fm-text: #0A0A0A;
+  --fm-text-2: #5A645D;
+  --fm-primary: #0B8457;          /* classic logo green: WCAG AA on white */
+  --fm-primary-dark: #075C3C;
+  --fm-primary-ink: #FFFFFF;
+  --fm-primary-soft: rgba(11, 132, 87, .10);
+  --fm-focus: rgba(11, 132, 87, .22);
+  --fm-accent: #0B8457;
+
+  /* Data colours */
+  --fm-calories: #F97316;
+  --fm-protein: #3B82F6;
+  --fm-carbs: #EAB308;
+  --fm-fat: #EC4899;
+  --fm-water: #06B6D4;
+
+  /* Semantic */
+  --fm-success: #0B8457;
+  --fm-info: #1D4ED8;
+  --fm-warning: #B45309;
+  --fm-danger: #DC2626;
+
+  /* Shape and type */
+  --fm-radius-sm: 10px;
+  --fm-radius: 14px;
+  --fm-radius-lg: 20px;
+  --fm-shadow: 0 1px 2px rgba(10, 10, 10, .04), 0 4px 14px rgba(10, 10, 10, .05);
+  --fm-font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fm-fs-xs: 11px;
+  --fm-fs-sm: 12px;
+  --fm-fs: 14px;
+  --fm-fs-md: 15px;
+  --fm-fs-lg: 17px;
+  --fm-fs-xl: 20px;
+  --fm-fs-2xl: 24px;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --fm-bg: #0A0A0A;
+  --fm-surface: #131413;
+  --fm-surface-2: #1B1D1B;
+  --fm-border: #262926;
+  --fm-text: #F4F6F4;
+  --fm-text-2: #9BA59E;
+  --fm-primary: #C5F835;
+  --fm-primary-ink: #0A0A0A;
+  --fm-primary-soft: rgba(197, 248, 53, .12);
+  --fm-focus: rgba(197, 248, 53, .25);
+  --fm-success: #4ADE80;
+  --fm-info: #60A5FA;
+  --fm-warning: #FBBF24;
+  --fm-danger: #F87171;
+  --fm-shadow: none;
+  color-scheme: dark;
+}
+
+/* Logo that follows the theme: put both images in the markup, CSS shows one. */
+.fs-logo { display: inline-flex; align-items: center; text-decoration: none; }
+.fs-logo img { display: block; height: 28px; width: auto; }
+.fs-logo .on-dark { display: none; }
+[data-theme="dark"] .fs-logo .on-light { display: none; }
+[data-theme="dark"] .fs-logo .on-dark { display: block; }
+
+/* Small light/dark switch shown at the top of every page. */
+.fs-theme-btn {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border-radius: 10px; border: 1px solid var(--fm-border); background: var(--fm-surface);
+  color: var(--fm-text); cursor: pointer; flex-shrink: 0;
+}
+.fs-theme-btn:hover { background: var(--fm-surface-2); }
+.fs-theme-btn:focus-visible { outline: 3px solid var(--fm-focus); outline-offset: 1px; }
+.fs-theme-btn svg { width: 17px; height: 17px; }
+.fs-theme-btn .sun { display: none; }
+[data-theme="dark"] .fs-theme-btn .sun { display: block; }
+[data-theme="dark"] .fs-theme-btn .moon { display: none; }

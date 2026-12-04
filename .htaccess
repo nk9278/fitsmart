@@ -1,0 +1,13 @@
+# Fallback for shared hosting where the domain's document root cannot be pointed to /public.
+# Upload the whole fitsmart-backend folder; this sends every request into /public and blocks the rest.
+Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(core|services|api|config|database|cron|storage|docs)(/|$) - [F,L]
+  RewriteRule (^|/)\.env - [F,L]
+  RewriteCond %{REQUEST_URI} !^/public/
+  RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<Files ".env">
+  Require all denied
+</Files>

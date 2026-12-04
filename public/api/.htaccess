@@ -1,0 +1,11 @@
+RewriteEngine On
+# Pass the Authorization header to PHP (shared hosting)
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^v1/(.*)$ index.php?__path=/$1 [QSA,L]
+
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow"
+</IfModule>

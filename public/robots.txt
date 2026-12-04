@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /api/
+Disallow: /admin/
+Disallow: /billing/
+Disallow: /media.php
+Disallow: /trial.php?
+Allow: /
+
+Sitemap: /sitemap.php
