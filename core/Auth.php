@@ -80,7 +80,8 @@ final class Auth
         // Touch at most once per 5 minutes to save writes on shared hosting.
         if (!$tok['last_used_at'] || strtotime($tok['last_used_at']) < time() - 300) {
             // Sliding session: every use pushes the end date forward, so active users are never logged out.
-            $renew = $tok['active_role'] === 'temp' ? '' : ', expires_at = DATE_ADD(NOW(), INTERVAL ' . self::TOKEN_DAYS . ' DAY)';
+            // Web dashboard sessions end after 1 day without use (a laptop can be shared); the app never logs out.
+            $renew = $tok['active_role'] === 'temp' ? '' : ', expires_at = DATE_ADD(NOW(), INTERVAL ' . (($tok['platform'] ?? '') === 'web' ? 1 : self::TOKEN_DAYS) . ' DAY)';
             DB::run('UPDATE auth_tokens SET last_used_at = NOW()' . $renew . ' WHERE id = ?', [$tok['id']]);
             DB::run('UPDATE users SET last_active_at = NOW() WHERE id = ?', [$tok['user_id']]);
         }

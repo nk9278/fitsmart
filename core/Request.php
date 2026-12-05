@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 final class Request
 {
+    public const WEB_COOKIE = 'fs_web';
+
     private static ?array $json = null;
 
     public static function method(): string
@@ -54,6 +56,11 @@ final class Request
         $h = self::header('Authorization') ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null);
         if ($h && preg_match('/^Bearer\s+([A-Za-z0-9]+)$/', trim($h), $m)) {
             return $m[1];
+        }
+        // Trainer web dashboard: the token sits in an HttpOnly cookie. It is used only when the page's own
+        // script sends X-FS-Web (other sites cannot send that header here), so the cookie alone never acts.
+        if (self::header('X-FS-Web') === '1' && !empty($_COOKIE[self::WEB_COOKIE]) && preg_match('/^[A-Za-z0-9]+$/', (string) $_COOKIE[self::WEB_COOKIE])) {
+            return (string) $_COOKIE[self::WEB_COOKIE];
         }
         return null;
     }
