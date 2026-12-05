@@ -9,7 +9,7 @@
 
   // ------------------------------------------------------------------ helpers
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  const inr = (n) => (Number(n) < 0 ? '−' : '') + '₹' + Math.abs(Number(n || 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 });
   const fmtDate = (d) => {
     if (!d) return '';
     const x = new Date(String(d).slice(0, 10) + 'T00:00:00');
@@ -243,8 +243,8 @@
               : '<div class="muted">No active package. Create one to start sessions.</div>'}
           </div>
           <div class="fm-card p-0 overflow-auto"><table class="fm-table"><tr><th>Date</th><th>Entry</th><th class="num">Amount</th><th class="num">Balance</th></tr>
-            ${ledger.map((l) => `<tr><td class="small">${esc(String(l.created_at).slice(0, 16))}</td><td>${esc(typeLabel[l.type] || l.type)}${l.reason ? ' <span class="muted small">· ' + esc(l.reason) + '</span>' : ''}</td>
-              <td class="num ${l.amount < 0 ? 'text-danger' : 'text-success'}">${l.amount > 0 ? '+' : ''}${inr(l.amount)}</td><td class="num">${inr(l.balance_after)}</td></tr>`).join('') || '<tr><td colspan="4" class="text-center muted py-4">No entries yet.</td></tr>'}
+            ${ledger.map((l) => `<tr><td class="small">${esc(String(l.created_at).slice(0, 16))}</td><td>${esc(typeLabel[l.type] || l.type)}${l.reason && String(l.reason).toLowerCase() !== String(typeLabel[l.type] || l.type).toLowerCase() && l.reason !== 'Package created' ? ' <span class="muted small">· ' + esc(l.reason) + '</span>' : ''}</td>
+              <td class="num ${l.amount < 0 ? 'text-danger' : (l.amount > 0 ? 'text-success' : 'muted')}">${l.amount > 0 ? '+' : ''}${inr(l.amount)}</td><td class="num">${inr(l.balance_after)}</td></tr>`).join('') || '<tr><td colspan="4" class="text-center muted py-4">No entries yet.</td></tr>'}
           </table></div>
         </div>
       </div>`;
@@ -374,16 +374,29 @@
       ${items.map((p) => `<tr><td class="fw-semibold">${esc(p.name)} ${p.in_session ? pill('In sessions', 'active') : ''}</td>
         <td class="num ${p.is_low ? 'text-danger fw-bold' : 'fw-semibold'}">${esc(p.stock)} ${esc(p.unit)}${p.is_low ? ' · Low' : ''}</td>
         <td class="small">${esc(p.low_stock)} ${esc(p.unit)}</td><td class="num">${p.price != null ? inr(p.price) : '-'}</td>
-        <td class="text-nowrap"><button class="btn btn-fm btn-sm" data-a="add" data-id="${p.id}">Add stock</button>
-          <button class="btn btn-ghost btn-sm" data-a="set" data-id="${p.id}">Count</button>
-          <button class="btn btn-ghost btn-sm" data-a="hist" data-id="${p.id}">History</button>
-          <button class="btn btn-ghost btn-sm" data-a="edit" data-id="${p.id}">Edit</button>
-          <button class="btn btn-ghost btn-sm text-danger" data-a="del" data-id="${p.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="5" class="text-center muted py-5">No products yet. Add Shake, Fresh tea or anything you give or sell.</td></tr>'}
+        <td class="text-nowrap text-end"><button class="btn btn-fm btn-sm" data-a="add" data-id="${p.id}">Add stock</button>
+          <button class="btn btn-ghost btn-sm" data-a="more" data-id="${p.id}" aria-label="More actions"><i class="bi bi-three-dots"></i></button></td></tr>`).join('') || '<tr><td colspan="5" class="text-center muted py-5">No products yet. Add Shake, Fresh tea or anything you give or sell.</td></tr>'}
       </table></div>`;
     const byId = Object.fromEntries(items.map((p) => [p.id, p]));
     document.getElementById('padd').onclick = () => productForm();
-    view.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', async () => {
+    async function handler(ev) {
+      const b = ev.currentTarget;
       const p = byId[b.dataset.id];
+      if (b.dataset.a === 'more') {
+        const m = modal(p.name, `<div class="d-grid gap-2">
+          <button type="button" class="btn btn-ghost text-start" data-m="set"><i class="bi bi-clipboard-check me-2"></i>Count stock</button>
+          <button type="button" class="btn btn-ghost text-start" data-m="hist"><i class="bi bi-clock-history me-2"></i>History</button>
+          <button type="button" class="btn btn-ghost text-start" data-m="edit"><i class="bi bi-pencil me-2"></i>Edit</button>
+          <button type="button" class="btn btn-ghost text-start text-danger" data-m="del"><i class="bi bi-trash me-2"></i>Remove</button></div>`, null);
+        m.wrap.querySelectorAll('[data-m]').forEach((x) => x.addEventListener('click', () => {
+          m.close();
+          const fake = document.createElement('button');
+          fake.dataset.a = x.dataset.m; fake.dataset.id = p.id;
+          view.appendChild(fake); fake.style.display = 'none';
+          fake.addEventListener('click', handler); fake.click(); fake.remove();
+        }));
+        return;
+      }
       if (b.dataset.a === 'edit') return productForm(p);
       if (b.dataset.a === 'hist') return history(p);
       if (b.dataset.a === 'del') {
@@ -399,7 +412,8 @@
         toast('Stock updated.');
         route();
       });
-    }));
+    }
+    view.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', handler));
   };
   function productForm(p) {
     const units = ['serving', 'cup', 'scoop', 'pack', 'bottle', 'piece'];

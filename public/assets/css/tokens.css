@@ -13,15 +13,16 @@
   --fm-bg: #F6F7F5;
   --fm-surface: #FFFFFF;
   --fm-surface-2: #EEF2EF;
-  --fm-border: #E1E6E2;
-  --fm-text: #0A0A0A;
-  --fm-text-2: #5A645D;
-  --fm-primary: #0B8457;          /* classic logo green: WCAG AA on white */
-  --fm-primary-dark: #075C3C;
+  --fm-border: #DCE2DE;
+  --fm-text: #1F2724;             /* body ink, 15:1 on white (same as the app) */
+  --fm-heading: #24302C;          /* titles, 13.7:1 */
+  --fm-text-2: #57615C;           /* secondary text, 6.4:1 on white, AA on tinted rows */
+  --fm-primary: #1F7A57;          /* the app's logo green: 5.3:1 with white text */
+  --fm-primary-dark: #175F44;
   --fm-primary-ink: #FFFFFF;
-  --fm-primary-soft: rgba(11, 132, 87, .10);
-  --fm-focus: rgba(11, 132, 87, .22);
-  --fm-accent: #0B8457;
+  --fm-primary-soft: #E7F4EE;
+  --fm-focus: rgba(31, 122, 87, .25);
+  --fm-accent: #1F7A57;
 
   /* Data colours */
   --fm-calories: #F97316;
@@ -31,24 +32,25 @@
   --fm-water: #06B6D4;
 
   /* Semantic */
-  --fm-success: #0B8457;
+  --fm-success: #15803D;
   --fm-info: #1D4ED8;
   --fm-warning: #B45309;
-  --fm-danger: #DC2626;
+  --fm-danger: #B91C1C;
 
   /* Shape and type */
   --fm-radius-sm: 10px;
   --fm-radius: 14px;
   --fm-radius-lg: 20px;
-  --fm-shadow: 0 1px 2px rgba(10, 10, 10, .04), 0 4px 14px rgba(10, 10, 10, .05);
+  --fm-shadow: 0 1px 2px rgba(20, 30, 25, .05);
   --fm-font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --fm-fs-xs: 11px;
-  --fm-fs-sm: 12px;
-  --fm-fs: 14px;
-  --fm-fs-md: 15px;
-  --fm-fs-lg: 17px;
-  --fm-fs-xl: 20px;
-  --fm-fs-2xl: 24px;
+  /* Reading-first scale: 15px body, nothing below 12px. */
+  --fm-fs-xs: 12px;
+  --fm-fs-sm: 13px;
+  --fm-fs: 15px;
+  --fm-fs-md: 16px;
+  --fm-fs-lg: 18px;
+  --fm-fs-xl: 22px;
+  --fm-fs-2xl: 28px;
   color-scheme: light;
 }
 
